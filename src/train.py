@@ -22,10 +22,11 @@ y = df["delayed"]
 X = df.drop(columns=["project_id", "state", "latitude", "longitude", "delayed"])
 X = pd.get_dummies(X, columns=["project_type", "district"]).astype(float)
 
-# 3. Train/test split (stratified keeps the delay ratio the same in both)
-X_train, X_test, y_train, y_test, id_train, id_test = train_test_split(
-    X, y, df["project_id"], test_size=0.2, random_state=42, stratify=y
-)
+# Time-style split: train on oldest 80%, test on newest 20%
+split = int(len(df) * 0.8)
+X_train, X_test = X.iloc[:split], X.iloc[split:]
+y_train, y_test = y.iloc[:split], y.iloc[split:]
+id_train, id_test = df["project_id"].iloc[:split], df["project_id"].iloc[split:]
 
 # 4. Baseline: logistic regression
 logreg = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))

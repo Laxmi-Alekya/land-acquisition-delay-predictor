@@ -1,7 +1,7 @@
 import pandas as pd
 from pathlib import Path
 
-THRESHOLD = 75  # risk score at or above this triggers an alert
+THRESHOLD = 85  # risk score at or above this triggers an alert
 
 proj = pd.read_csv("data/projects.csv")
 expl = pd.read_csv("data/explanations.csv")
