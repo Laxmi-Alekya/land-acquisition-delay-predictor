@@ -51,8 +51,8 @@ c2.metric("Average risk score", f"{f['risk_score'].mean():.1f}")
 c3.metric("High + Critical", f"{f['risk_category'].isin(['High', 'Critical']).sum():,}")
 c4.metric("Avg pending approvals", f"{f['approvals_pending'].mean():.1f}")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
-    ["Map", "High-risk projects", "District trends", "Project detail", "Predict new project"]
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+    ["Map", "High-risk projects", "District trends", "Project detail", "Predict new project", "Alerts"]
 )
 
 # ---------- Tab 1: GIS map ----------
@@ -228,3 +228,30 @@ with tab5:
             st.error("Cannot reach the API. Start it with: uvicorn api.main:app --reload")
         except Exception as e:
             st.error(f"Prediction failed: {e}")
+# ---------- Tab 6: Alerts ----------
+with tab6:
+    st.subheader("Active alerts")
+    try:
+        al = pd.read_csv("data/alerts.csv")
+    except FileNotFoundError:
+        st.warning("Run: python src/alerts.py")
+        st.stop()
+
+    if districts:
+        al = al[al["district"].isin(districts)]
+
+    x1, x2, x3 = st.columns(3)
+    x1.metric("Total alerts", len(al))
+    x2.metric("Urgent", int((al["severity"] == "Urgent").sum()))
+    x3.metric("High", int((al["severity"] == "High").sum()))
+
+    sev = st.multiselect("Severity", ["Urgent", "High", "Watch"], default=["Urgent", "High"])
+    shown = al[al["severity"].isin(sev)]
+    st.dataframe(
+        shown[["project_id", "district", "project_type", "risk_score",
+               "severity", "alert_reasons"]],
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.download_button("Download alerts CSV", shown.to_csv(index=False),
+                       "alerts.csv", "text/csv")
