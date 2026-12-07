@@ -51,8 +51,8 @@ c2.metric("Average risk score", f"{f['risk_score'].mean():.1f}")
 c3.metric("High + Critical", f"{f['risk_category'].isin(['High', 'Critical']).sum():,}")
 c4.metric("Avg pending approvals", f"{f['approvals_pending'].mean():.1f}")
 
-tab1, tab2, tab3, tab4 = st.tabs(
-    ["Map", "High-risk projects", "District trends", "Project detail"]
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    ["Map", "High-risk projects", "District trends", "Project detail", "Predict new project"]
 )
 
 # ---------- Tab 1: GIS map ----------
@@ -149,3 +149,82 @@ with tab4:
             "possession_pct", "objections_count",
         ]].astype(str).to_frame("value")
     )
+# ---------- Tab 5: Predict a new project ----------
+import requests
+
+API_URL = "http://127.0.0.1:8000/predict"
+
+with tab5:
+    st.subheader("Predict delay risk for a new project")
+    st.caption("Enter project details. The AI model (via the API) returns a risk score, drivers and recommendations.")
+
+    with st.form("predict_form"):
+        c1, c2, c3 = st.columns(3)
+        project_type = c1.selectbox("Project type", sorted(df["project_type"].unique()))
+        district = c2.selectbox("District", sorted(df["district"].unique()))
+        land_area = c3.number_input("Land area (ha)", 1.0, 2000.0, 50.0)
+
+        families = c1.number_input("Affected families", 1, 20000, 150)
+        days_notif = c2.number_input("Days since notification", 0, 3000, 300)
+        approvals = c3.number_input("Approvals pending", 0, 20, 2)
+
+        appr_delay = c1.number_input("Approval delay (days)", 0, 1000, 30)
+        comp_pct = c2.slider("Compensation disbursed (%)", 0, 100, 50)
+        pay_delay = c3.number_input("Avg payment delay (days)", 0, 1000, 40)
+
+        court = c1.number_input("Court cases", 0, 50, 1)
+        possession = c2.slider("Possession (%)", 0, 100, 50)
+        rr = c3.slider("R&R completion (%)", 0, 100, 40)
+
+        objections = c1.number_input("Objections filed", 0, 1000, 10)
+        dept_resp = c2.number_input("Dept response time (days)", 1, 200, 12)
+        past_rate = float(df.loc[df["district"] == district, "district_past_delay_rate"].mean())
+        c3.metric("District past delay rate", f"{past_rate:.2f}")
+
+        submitted = st.form_submit_button("Predict risk")
+
+    if submitted:
+        payload = {
+            "project_type": project_type,
+            "district": district,
+            "land_area_ha": land_area,
+            "affected_families": int(families),
+            "days_since_notification": int(days_notif),
+            "approvals_pending": int(approvals),
+            "approval_delay_days": int(appr_delay),
+            "compensation_disbursed_pct": float(comp_pct),
+            "avg_payment_delay_days": int(pay_delay),
+            "court_cases": int(court),
+            "possession_pct": float(possession),
+            "rr_completion_pct": float(rr),
+            "objections_count": int(objections),
+            "dept_response_days": int(dept_resp),
+            "district_past_delay_rate": round(past_rate, 2),
+        }
+        try:
+            res = requests.post(API_URL, json=payload, timeout=10)
+            res.raise_for_status()
+            out = res.json()
+
+            a, b, c = st.columns(3)
+            a.metric("Risk score", out["risk_score"])
+            b.metric("Category", out["risk_category"])
+            c.metric("Delay probability", f"{out['delay_probability']:.0%}")
+
+            st.markdown("**Top delay drivers**")
+            if out["top_drivers"]:
+                for d in out["top_drivers"]:
+                    st.write(f"- {d['feature'].replace('_', ' ')} = {d['value']:g} (impact +{d['impact']})")
+            else:
+                st.write("No major risk drivers.")
+
+            st.markdown("**Recommended actions**")
+            if out["recommendations"]:
+                for r in out["recommendations"]:
+                    st.write("- " + r)
+            else:
+                st.write("No action needed right now.")
+        except requests.exceptions.ConnectionError:
+            st.error("Cannot reach the API. Start it with: uvicorn api.main:app --reload")
+        except Exception as e:
+            st.error(f"Prediction failed: {e}")
