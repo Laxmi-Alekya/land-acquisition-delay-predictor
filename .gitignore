@@ -5,7 +5,7 @@ __pycache__/
 .ipynb_checkpoints/
 .env
 .models/versions/
-.data/users.json
-.data/audit_log.csv
+.data/users.json/
+.data/audit_log.csv/
 .models/versions/
 
